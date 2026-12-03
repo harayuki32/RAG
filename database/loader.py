@@ -19,8 +19,8 @@ from langchain_community.document_loaders import WebBaseLoader
 
 #     return text
 
-# ★追加：LangChainによるWebページ取得
 
+# ★追加：LangChainによるWebページ取得
 def get_webpage_text(url):
     """指定されたURLのWebページからテキストを抽出する関数"""
     loader = WebBaseLoader(

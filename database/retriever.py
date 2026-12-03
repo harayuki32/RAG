@@ -38,3 +38,9 @@ def find_relevant_chunks(question, vector_store, k=3):
     )
 
     return results
+
+# ★修正：Retrieverオブジェクトを返す
+def create_retriever(vector_store, k=3):
+    return vector_store.as_retriever(
+        search_kwargs={"k": k}
+    )

@@ -17,16 +17,15 @@ do
 
             echo ""
             echo "データベースを作成します..."
-            python tools/ingest.py --url "$url"
+            python -m tools.ingest --url "$url"
             ;;
 
         2)
-            echo ""
-            read -p "LLMに渡したい情報のURLを入力してください：" url
+            echo "RAGによる質問応答を開始します..."
 
-            read -p "質問文を入力してください：" question
+            read -r -p "質問文を入力してください：" question
 
-            read -p "利用したいLLM（gemini, openai）を入力してください：" provider
+            read -r -p "利用したいLLM（gemini, openai）を入力してください：" provider
 
             echo ""
             echo "入力された質問：$question"
@@ -35,7 +34,6 @@ do
 
             # ★修正：モジュールとして実行
             python -m tools.main \
-                --url "$url" \
                 --question "$question" \
                 --provider "$provider"
             ;;

@@ -6,12 +6,15 @@ import argparse
 from tools.ingest import ingest_url
 from database.embedding import create_embedding_model
 from database.vector_store import load_vector_store
-from database.retriever import find_relevant_chunks
+from database.retriever import create_retriever
 from chat.prompt import create_prompt
-from chat.llm import generate_answer
+from chat.llm import create_llm
+#追加
+from langchain_core.runnables import RunnablePassthrough, RunnableLambda
+from langchain_core.output_parsers import StrOutputParser
 
 
-def rag_qa(url, question,provider):
+def rag_qa(question,provider):
 
     # ★追加：APIキーを読み込む
     env_path = Path(__file__).resolve().parent.parent / ".env"
@@ -33,12 +36,15 @@ def rag_qa(url, question,provider):
 
 
     # ③ DBの設定
-    db_name = "rag_documents"
+    # db_name = "rag_documents"
+
+    # ★修正：新しいコレクション名
+    db_name = "rag_documents_cosine"
+
     db_path = str(
         Path(__file__).resolve().parent.parent
         /"database" /"chroma_db"
     )
-
 
 
     # ⑤ Embeddingモデルを生成
@@ -52,43 +58,36 @@ def rag_qa(url, question,provider):
         db_path= db_path
     )
 
-    existing_data = vector_store.get(
-        where={"source": url},
-        limit=1,
-        include=[]
+    # print("コレクション名:", vector_store._collection.name)
+    # print("距離設定:", vector_store._collection.configuration["hnsw"]["space"])
+
+    # data = vector_store.get(
+    # limit=1,
+    # include=["documents", "metadatas", "embeddings"]
+    # )
+
+
+    # ★修正：各インスタンスを準備
+    retriever = create_retriever(vector_store)
+    prompt = create_prompt()
+    llm = create_llm(llm_model)
+
+    # ★追加：検索したDocumentの本文を結合
+    def format_docs(docs):
+        return "\n\n".join(doc.page_content for doc in docs)
+
+    llm_chain = (
+        {
+            "context": retriever | RunnableLambda(format_docs),
+            "question": RunnablePassthrough()
+        }
+        | prompt
+        | llm
+        | StrOutputParser()
     )
 
-    print("データベースを読み込みました")
-
-    if existing_data["ids"]:
-       print("登録済みURLのため、DB作成を省略します")
-    else:
-        # ★修正：未登録のURLだけベクトル化・保存
-        ingest_url(
-            url=url,
-            embedding_model=embedding_model,
-            db_name=db_name,
-            db_path=db_path
-        )
-        print("新しいURLをDBに保存しました")
-
-    # ⑦ 関連Documentを検索
-    relevant_chunks = find_relevant_chunks(
-        question=question,
-        vector_store=vector_store,
-        k=3
-    )
-
-    print("関連するチャンクを検索しました")
-
-    # ⑧ プロンプトを作成
-    prompt = create_prompt(question, relevant_chunks)
-
-    # ⑨ 回答を生成
-    answer = generate_answer(
-        prompt=prompt,
-        llm_model=llm_model
-    )
+    # ★修正：質問文だけでRAG全体を実行
+    answer = llm_chain.invoke(question)
 
     return answer
 
@@ -98,12 +97,11 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
 
-    parser.add_argument("--url", type=str, required=True)
     parser.add_argument("--question", type=str, required=True)
     parser.add_argument("--provider", type=str, required=True)
 
     args = parser.parse_args()
 
-    answer = rag_qa(args.url, args.question, args.provider)
+    answer = rag_qa(args.question, args.provider)
 
     print("生成された回答:",answer)
